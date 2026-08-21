@@ -35,7 +35,7 @@ const Footer = () => {
                   <h6 className="mb-3 mb-lg-4 text-muted bold-text mt-sm-0 mt-5">
                     <b>Address</b>
                   </h6>
-                  <p className="mb-1">BIT Mesra, Ranchi</p>
+                  <p className="mb-1">Mumbai , Maharashtra</p>
                   <p>Jharkhand</p>
                 </div>
               </div>
@@ -69,7 +69,7 @@ const Footer = () => {
                       rel="noreferrer"
                       className="hover-none"
                     >
-                      <b>Abhishek Ranjan</b>
+                      <b>Krushna Bharat Jagdale</b>
                     </a>
                   </h6>
                   <small>
@@ -77,7 +77,7 @@ const Footer = () => {
                     <span>
                       <i className="fas fa-envelope" aria-hidden="true"></i>
                     </span>{' '}
-                    abhishekrotary2002@gmail.com
+                    krushnaj635@gmail.com
                   </small>
                 </div>
                 <div className="col-xl-3 col-md-4 col-sm-4 col-auto order-2 align-self-end mt-3 ">
@@ -88,7 +88,7 @@ const Footer = () => {
                       rel="noreferrer"
                       className="hover-none"
                     >
-                      <b>Narendra Manglani</b>
+                      <b>Krush</b>
                     </a>
                   </h6>
                   <small>
