@@ -2,150 +2,147 @@ const db = require('../models');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const encryptDecrypt = require('./encryptDecrypt');
-const emailValidator = require('deep-email-validator');
-
-//helper functions
 
 const omitHash = (user) => {
   const { password, ...userwithouthash } = user;
   return userwithouthash;
 };
 
-const isValidEmail = async(email) => {
-  return await emailValidator.validate(email);
-}
-
 module.exports = {
   login: async (params, res) => {
     const { email, password } = params;
 
-    const {valid, reason, validators} = await isValidEmail(email);
-    if(valid) {
-      const user = await db.User.scope('withPassword').findOne({
-        where: { email },
-      }).catch((err) => {
-        res.statusCode = 500;
-        throw new Error(err);
-      })
-      if (!user || !(await bcrypt.compare(password, user.password))) {
-        res.statusCode = 401;
-        throw new Error('Username or password is incorrect');
-      }
-      // authentication succesful
-      const token = jwt.sign({ sub: user.id }, process.env.SECRET, {
-        expiresIn: '7d',
-      });
-      res.status(200).json({ ...omitHash(user.get()), token });
+    const user = await db.User.scope('withPassword').findOne({
+      where: { email },
+    }).catch((err) => {
+      res.statusCode = 500;
+      throw new Error(err);
+    });
+
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      res.statusCode = 401;
+      throw new Error('Username or password is incorrect');
     }
-    else {
-      res.statusCode = 400;
-      throw new Error('Please provide a valid email address !');
-    }
+
+    const token = jwt.sign({ sub: user.id }, process.env.SECRET, {
+      expiresIn: '7d',
+    });
+
+    res.status(200).json({ ...omitHash(user.get()), token });
   },
 
   signup: async (params, res) => {
-    // validate
     if (await db.User.findOne({ where: { email: params.email } })) {
       res.statusCode = 409;
       throw new Error(`email "${params.email}" is already registered!`);
     }
 
-    const {valid, reason, validators} = await isValidEmail(params.email);
+    if (params.password) {
+      params.password = await bcrypt.hash(params.password, 10);
+    }
 
-    if(valid) {
-      // hash password
-      if (params.password) {
-        params.password = await bcrypt.hash(params.password, 10);
-      }
-
-      // save user
-      const user = await db.User.create(params)
-        .catch((err) => {
-          res.statusCode = 500;
-          throw new Error(err);
-        })
-      const token = jwt.sign({ sub: user.id }, process.env.SECRET, {
-        expiresIn: '7d',
+    const user = await db.User.create(params)
+      .catch((err) => {
+        res.statusCode = 500;
+        throw new Error(err);
       });
 
-      // make dummy profile
-      const profile = await db.Profile.create({
-        name: '',
-        email: params.email,
-        UserId: user.id,
-        coins: 0
-      })
-        .catch((err) => {
-          res.statusCode = 500;
-          throw new Error(err);
-        })
-      res.status(200).json({ ...omitHash(user.get()), token });
-    }
-    else {
-      res.statusCode = 400;
-      throw new Error('Enter a valid email');
-    }
-  },
-  getProfile: async (req, res) => {
-    // getting profile using req.user.id
-    try {
-      const userId = req.user.id;
-      const userProfile = await db.Profile.findOne({
-        where: {
-          UserId: userId,
-        },
-        attributes: ['id', 'email', 'authCode', 'UserId', 'name', 'phoneNumber', 'reminders', 'coins']
-      })
-      const duplicate = {...userProfile.dataValues};
-      if(userProfile.authCode === null) {
-        res.status(200).json(userProfile);
-      }
-      else {
-        duplicate.authCode = await encryptDecrypt.decrypt(userProfile.authCode);
-        res.status(200).json(duplicate);
-      }
-    }
-    catch (err) {
+    const token = jwt.sign({ sub: user.id }, process.env.SECRET, {
+      expiresIn: '7d',
+    });
+
+    await db.Profile.create({
+      name: '',
+      email: params.email,
+      UserId: user.id,
+      coins: 0
+    }).catch((err) => {
       res.statusCode = 500;
       throw new Error(err);
-    };
+    });
+
+    res.status(200).json({ ...omitHash(user.get()), token });
   },
-  editProfile: async (req, res) => {
-    // getting profile using req.user.id
 
-    // rightnow there is only name and authCode to be updated.
-
-    // assuming email can'be changed
-
+  getProfile: async (req, res) => {
     try {
       const userId = req.user.id;
+
       const userProfile = await db.Profile.findOne({
         where: {
-          UserId: userId,
+          UserId: userId
         },
-        attributes: ['id', 'email', 'authCode', 'UserId', 'name', 'phoneNumber', 'reminders', 'coins']
-      })
-      const duplicate = {...userProfile.dataValues};
-      if (req.body.name !== null && req.body.name !== undefined) {
-        duplicate.name = req.body.name;
-      }
+        attributes: [
+          'id',
+          'email',
+          'authCode',
+          'UserId',
+          'name',
+          'phoneNumber',
+          'reminders',
+          'coins'
+        ]
+      });
 
-      if (req.body.authCode !== null && req.body.authCode !== undefined) {
-        duplicate.authCode = await encryptDecrypt.encrypt(req.body.authCode);
-      }
+      const duplicate = { ...userProfile.dataValues };
 
-
-      if(req.body.phoneNumber !== null && req.body.phoneNumber !== undefined) {
-        duplicate.phoneNumber = req.body.phoneNumber;
+      if (userProfile.authCode === null) {
+        res.status(200).json(userProfile);
+      } else {
+        duplicate.authCode = await encryptDecrypt.decrypt(
+          userProfile.authCode
+        );
+        res.status(200).json(duplicate);
       }
-      if(req.body.reminders !== null && req.body.reminders !== undefined) {
-        duplicate.reminders = req.body.reminders;
-      }
-      await userProfile.update(duplicate);
-      res.status(200).send(duplicate);
-    } catch (error) {
+    } catch (err) {
       res.statusCode = 500;
-      throw new Error(error);
+      throw new Error(err);
     }
   },
+
+  editProfile: async (req, res) => {
+    try {
+      const userId = req.user.id;
+
+      const userProfile = await db.Profile.findOne({
+        where: {
+          UserId: userId
+        },
+        attributes: [
+          'id',
+          'email',
+          'authCode',
+          'UserId',
+          'name',
+          'phoneNumber',
+          'reminders',
+          'coins'
+        ]
+      });
+
+      if (!userProfile) {
+        res.statusCode = 404;
+        throw new Error('Profile not found');
+      }
+
+      if (req.body.authCode) {
+        req.body.authCode = await encryptDecrypt.encrypt(req.body.authCode);
+      }
+
+      await userProfile.update(req.body);
+
+      const duplicate = { ...userProfile.dataValues };
+
+      if (duplicate.authCode) {
+        duplicate.authCode = await encryptDecrypt.decrypt(
+          duplicate.authCode
+        );
+      }
+
+      res.status(200).json(duplicate);
+    } catch (err) {
+      res.statusCode = 500;
+      throw new Error(err);
+    }
+  }
 };
