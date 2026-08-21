@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cred-mysql-secret
+type: Opaque
+stringData:
+  MYSQL_ROOT_PASSWORD: rootpass123
+  MYSQL_PASSWORD: credpass123
+
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: cred-mysql-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  hostPath:
+    path: /data/cred-mysql
+    type: DirectoryOrCreate
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cred-mysql-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cred-mysql
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cred-mysql
+  template:
+    metadata:
+      labels:
+        app: cred-mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          ports:
+            - containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cred-mysql-secret
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: cred_dev
+            - name: MYSQL_USER
+              value: creduser
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cred-mysql-secret
+                  key: MYSQL_PASSWORD
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: cred-mysql-pvc
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cred-mysql
+spec:
+  selector:
+    app: cred-mysql
+  ports:
+    - port: 3306
+      targetPort: 3306
+  type: ClusterIP
